@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Bilon: Universal Organizer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dexie/3.2.4/dexie.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        :root {
+            --bg-primary: #ffffff;
+            --bg-secondary: #f5f5f5;
+            --bg-tertiary: #e8e8e8;
+            --text-primary: #222222;
+            --text-secondary: #666666;
+            --accent: #4a90e2;
+            --accent-hover: #357abd;
+            --border: #dddddd;
+            --success: #4caf50;
+            --warning: #ff9800;
+            --danger: #f44336;
+        }
+
+        body.dark-mode {
+            --bg-primary: #1a1a1a;
+            --bg-secondary: #252525;
+            --bg-tertiary: #303030;
+            --text-primary: #e0e0e0;
+            --text-secondary: #a0a0a0;
+            --border: #404040;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+        }
+
+        .top-nav {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .top-nav h1 {
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .nav-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .btn {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 8px;
+            background: var(--accent);
+            color: white;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+            opacity: 0.8;
+        }
+
+        .btn-icon {
+            padding: 10px;
+            min-width: 44px;
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+        }
+
+        .menu-btn {
+            font-size: 1.5rem;
+            background: transparent;
+            padding: 8px;
+        }
+
+        .sidebar {
+            position: fixed;
+            top: 0;
+            left: -100%;
+            width: 80%;
+            max-width: 300px;
+            height: 100vh;
+            height: 100dvh;
+            background: var(--bg-secondary);
+            z-index: 1000;
+            transition: left 0.3s ease;
+            overflow-y: auto;
+            padding: 20px;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+        }
+
+        .sidebar.active {
+            left: 0;
+        }
+
+        .sidebar-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 999;
+            display: none;
+        }
+
+        .sidebar-overlay.active {
+            display: block;
+        }
+
+        .sidebar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .sidebar-close {
+            font-size: 1.8rem;
+            background: none;
+            border: none;
+            color: var(--text-primary);
+            cursor: pointer;
+            padding: 8px;
+            min-height: 44px;
+            min-width: 44px;
+        }
+
+        .sidebar-section {
+            margin-bottom: 24px;
+        }
+
+        .sidebar-section h3 {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        .sidebar-item {
+            padding: 14px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-bottom: 6px;
+            font-size: 0.95rem;
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            touch-action: manipulation;
+        }
+
+        .sidebar-item:active {
+            transform: scale(0.98);
+        }
+
+        .sidebar-item:hover {
+            background: var(--bg-tertiary);
+        }
+
+        .sidebar-item.active {
+            background: var(--accent);
+            color: white;
+        }
+
+        .main-content {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .search-bar {
+            width: 100%;
+            padding: 14px 16px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            margin-bottom: 16px;
+            font-size: 1rem;
+            min-height: 48px;
+        }
+
+        .view-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            gap: 12px;
+        }
+
+        .view-header h2 {
+            font-size: 1.4rem;
+            font-weight: 600;
+        }
+
+        .grid-container {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 18px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            min-height: 44px;
+        }
+
+        .card:active {
+            transform: scale(0.98);
+            opacity: 0.9;
+        }
+
+        .card h3 {
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+            line-height: 1.4;
+        }
+
+        .card-content {
+            color: var(--text-secondary);
+            margin: 10px 0;
+            line-height: 1.5;
+            font-size: 0.9rem;
+        }
+
+        .card-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border);
+        }
+
+        .task-item {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 12px;
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+        }
+
+        .task-checkbox {
+            min-width: 24px;
+            min-height: 24px;
+            width: 24px;
+            height: 24px;
+            margin-top: 2px;
+            cursor: pointer;
+        }
+
+        .priority-high { border-left: 4px solid var(--danger); }
+        .priority-medium { border-left: 4px solid var(--warning); }
+        .priority-low { border-left: 4px solid var(--success); }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 2000;
+            align-items: flex-end;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--bg-primary);
+            border-radius: 20px 20px 0 0;
+            padding: 24px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            animation: slideUp 0.3s ease;
+        }
+
+        @keyframes slideUp {
+            from {
+                transform: translateY(100%);
+            }
+            to {
+                transform: translateY(0);
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .modal-header h3 {
+            font-size: 1.3rem;
+            font-weight: 600;
+        }
+
+        .modal-close {
+            font-size: 2rem;
+            background: none;
+            border: none;
+            color: var(--text-primary);
+            cursor: pointer;
+            padding: 4px;
+            min-height: 44px;
+            min-width: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            font-size: 0.95rem;
+        }
+
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+            width: 100%;
+            padding: 14px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            font-size: 1rem;
+            min-height: 48px;
+        }
+
+        .form-group textarea {
+            min-height: 120px;
+            resize: vertical;
+        }
+
+        [contenteditable] {
+            border: 1px solid var(--border);
+            padding: 14px;
+            border-radius: 12px;
+            min-height: 120px;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            font-size: 1rem;
+            line-height: 1.5;
+        }
+
+        [contenteditable]:focus {
+            outline: 2px solid var(--accent);
+            outline-offset: -2px;
+        }
+
+        .form-actions {
+            display: flex;
+            gap: 12px;
+            margin-top: 24px;
+            position: sticky;
+            bottom: 0;
+            background: var(--bg-primary);
+            padding: 16px 0 0;
+        }
+
+        .form-actions .btn {
+            flex: 1;
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+        }
+
+        .btn-danger {
+            background: var(--danger);
+            color: white;
+        }
+
+        .progress-wrapper {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border);
+        }
+
+        .progress-label {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .progress-bar-container {
+            background: var(--bg-tertiary);
+            border-radius: 10px;
+            overflow: hidden;
+            height: 8px;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #6c9aff, #4a7fff);
+            transition: width 0.6s ease;
+            border-radius: 10px;
+        }
+
+        .progress-percent {
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        .progress-inputs {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .progress-inputs input {
+            flex: 1;
+        }
+
+        .fab {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: var(--accent);
+            color: white;
+            border: none;
+            font-size: 1.8rem;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .fab:active {
+            transform: scale(0.9);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-secondary);
+        }
+
+        .empty-state-icon {
+            font-size: 4rem;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+
+        .empty-state-text {
+            font-size: 1.1rem;
+            margin-bottom: 24px;
+        }
+
+        .strikethrough-btn {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            padding: 10px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-bottom: 12px;
+            font-size: 0.9rem;
+            color: var(--text-primary);
+            min-height: 44px;
+            width: 100%;
+        }
+
+        .strikethrough-btn:active {
+            transform: scale(0.98);
+        }
+
+        @media (min-width: 768px) {
+            .top-nav h1 {
+                font-size: 1.3rem;
+            }
+            
+            .grid-container {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+                gap: 20px;
+            }
+            
+            .modal-content {
+                border-radius: 20px;
+                max-width: 600px;
+                margin: auto;
+                max-height: 90vh;
+            }
+            
+            .modal {
+                align-items: center;
+                justify-content: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div class="top-nav">
+            <button class="btn menu-btn" onclick="window.toggleSidebar()">☰</button>
+            <h1>Bilon</h1>
+            <div class="nav-actions">
+                <button class="btn btn-icon" onclick="window.toggleTheme()">🌓</button>
+            </div>
+        </div>
+
+        <div class="sidebar-overlay" onclick="window.toggleSidebar()"></div>
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>Menu</h2>
+                <button class="sidebar-close" onclick="window.toggleSidebar()">×</button>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Modules</h3>
+                <div class="sidebar-item active" onclick="window.switchView('notes', this)">📝 Notes</div>
+                <div class="sidebar-item" onclick="window.switchView('tasks', this)">✓ Tasks</div>
+                <div class="sidebar-item" onclick="window.switchView('calendar', this)">📅 Calendar</div>
+                <div class="sidebar-item" onclick="window.switchView('bookmarks', this)">🔖 Bookmarks</div>
+            </div>
+
+            <div class="sidebar-section">
+                <h3>Data</h3>
+                <div class="sidebar-item" onclick="window.exportData()">💾 Export Data</div>
+                <div class="sidebar-item" onclick="window.importData()">📥 Import Data</div>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <input type="text" class="search-bar" id="searchBar" placeholder="Search...">
+            <div class="view-header">
+                <h2 id="viewTitle">Notes</h2>
+            </div>
+            <div class="grid-container" id="contentGrid"></div>
+        </div>
+
+        <button class="fab" onclick="window.createNew()">+</button>
+    </div>
+
+    <div class="modal" id="itemModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">New Note</h3>
+                <button class="modal-close" onclick="window.closeModal()">×</button>
+            </div>
+            <form id="itemForm" onsubmit="return false;">
+                <div class="form-group">
+                    <label>Title</label>
+                    <button type="button" class="strikethrough-btn" onclick="window.toggleStrikethroughTitle()">⌫ Strikethrough Selected</button>
+                    <div id="itemTitle" contenteditable="true"></div>
+                </div>
+                <div class="form-group" id="contentGroup">
+                    <label>Content</label>
+                    <button type="button" class="strikethrough-btn" onclick="window.toggleStrikethrough()">⌫ Strikethrough Selected</button>
+                    <div id="itemContent" contenteditable="true"></div>
+                </div>
+                <div class="form-group" id="progressGroup" style="display:none">
+                    <label>Progress (optional)</label>
+                    <div class="progress-inputs">
+                        <input type="number" id="itemProgressCurrent" placeholder="Current" min="0">
+                        <span style="color: var(--text-secondary);">of</span>
+                        <input type="number" id="itemProgressTotal" placeholder="Total" min="1">
+                    </div>
+                </div>
+                <div class="form-group" id="descriptionGroup" style="display:none">
+                    <label>Description</label>
+                    <button type="button" class="strikethrough-btn" onclick="window.toggleStrikethroughDescription()">⌫ Strikethrough Selected</button>
+                    <div id="itemDescription" contenteditable="true"></div>
+                </div>
+                <div class="form-group" id="urlGroup" style="display:none">
+                    <label>URL</label>
+                    <input type="url" id="itemUrl">
+                </div>
+                <div class="form-group" id="dueDateGroup" style="display:none">
+                    <label>Due Date</label>
+                    <input type="datetime-local" id="itemDueDate">
+                </div>
+                <div class="form-group" id="priorityGroup" style="display:none">
+                    <label>Priority</label>
+                    <select id="itemPriority">
+                        <option value="low">Low</option>
+                        <option value="medium">Medium</option>
+                        <option value="high">High</option>
+                    </select>
+                </div>
+                <div class="form-group" id="startDateGroup" style="display:none">
+                    <label>Start Date</label>
+                    <input type="datetime-local" id="itemStartDate">
+                </div>
+                <div class="form-group" id="endDateGroup" style="display:none">
+                    <label>End Date</label>
+                    <input type="datetime-local" id="itemEndDate">
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" onclick="window.closeModal()">Cancel</button>
+                    <button type="button" class="btn" onclick="window.saveItem()">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        window.db = null;
+        window.currentView = 'notes';
+        window.currentItemId = null;
+        window.settings = {};
+
+        async function initDB() {
+            window.db = new Dexie('UniversalOrganizer');
+            window.db.version(1).stores({
+                notes: '++id, title, createdAt, updatedAt',
+                tasks: '++id, title, status, priority, dueDate, createdAt',
+                events: '++id, title, start, end, createdAt',
+                bookmarks: '++id, title, url, createdAt',
+                settings: 'id'
+            });
+
+            const stored = await window.db.settings.get(1);
+            window.settings = stored || { theme: 'light' };
+            if (window.settings.theme === 'dark') {
+                document.body.classList.add('dark-mode');
+            }
+        }
+
+        window.toggleTheme = function() {
+            document.body.classList.toggle('dark-mode');
+            window.settings.theme = document.body.classList.contains('dark-mode') ? 'dark' : 'light';
+            window.db.settings.put({ ...window.settings, id: 1 });
+        };
+
+        window.toggleSidebar = function() {
+            document.querySelector('.sidebar').classList.toggle('active');
+            document.querySelector('.sidebar-overlay').classList.toggle('active');
+        };
+
+        window.switchView = function(view, el) {
+            window.currentView = view;
+            window.toggleSidebar();
+            
+            document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
+            if (el) el.classList.add('active');
+            
+            const titles = { notes: 'Notes', tasks: 'Tasks', calendar: 'Calendar', bookmarks: 'Bookmarks' };
+            document.getElementById('viewTitle').textContent = titles[view];
+            window.renderView();
+        };
+
+        window.renderView = async function() {
+            const grid = document.getElementById('contentGrid');
+            grid.innerHTML = '';
+
+            try {
+                if (window.currentView === 'notes') {
+                    const notes = await window.db.notes.reverse().sortBy('updatedAt');
+                    if (notes.length === 0) {
+                        grid.innerHTML = `
+                            <div class="empty-state">
+                                <div class="empty-state-icon">📝</div>
+                                <div class="empty-state-text">No notes yet</div>
+                                <button class="btn" onclick="window.createNew()">Create First Note</button>
+                            </div>
+                        `;
+                        return;
+                    }
+                    notes.forEach(note => {
+                        const card = document.createElement('div');
+                        card.className = 'card';
+                        
+                        let progressHTML = '';
+                        if (note.progressCurrent !== undefined && note.progressTotal !== undefined && note.progressTotal > 0) {
+                            const percentage = Math.round((note.progressCurrent / note.progressTotal) * 100);
+                            progressHTML = `
+                                <div class="progress-wrapper">
+                                    <div class="progress-label">
+                                        <span>${note.progressCurrent} / ${note.progressTotal}</span>
+                                        <span class="progress-percent">${percentage}%</span>
+                                    </div>
+                                    <div class="progress-bar-container">
+                                        <div class="progress-bar-fill" style="width: ${percentage}%"></div>
+                                    </div>
+                                </div>
+                            `;
+                        }
+                        
+                        const plainContent = note.content ? note.content.replace(/<[^>]*>/g, '') : '';
+                        
+                        card.innerHTML = `
+                            <h3>${note.title}</h3>
+                            <div class="card-content">${plainContent}</div>
+                            <div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 10px;">${new Date(note.updatedAt).toLocaleDateString()}</div>
+                            ${progressHTML}
+                            <div class="card-actions">
+                                <button class="btn btn-secondary" style="flex: 1;" onclick="event.stopPropagation(); window.editItem(${note.id})">Edit</button>
+                                <button class="btn btn-danger" style="flex: 1;" onclick="event.stopPropagation(); window.deleteItem(${note.id})">Delete</button>
+                            </div>
+                        `;
+                        grid.appendChild(card);
+                    });
+                } else if (window.currentView === 'tasks') {
+                    const tasks = await window.db.tasks.toArray();
+                    if (tasks.length === 0) {
+                        grid.innerHTML = `
+                            <div class="empty-state">
+                                <div class="empty-state-icon">✓</div>
+                                <div class="empty-state-text">No tasks yet</div>
+                                <button class="btn" onclick="window.createNew()">Create First Task</button>
+                            </div>
+                        `;
+                        return;
+                    }
+                    tasks.forEach(task => {
+                        const item = document.createElement('div');
+                        item.className = `task-item priority-${task.priority || 'low'}`;
+                        
+                        let progressHTML = '';
+                        if (task.progressCurrent !== undefined && task.progressTotal !== undefined && task.progressTotal > 0) {
+                            const percentage = Math.round((task.progressCurrent / task.progressTotal) * 100);
+                            progressHTML = `
+                                <div class="progress-wrapper">
+                                    <div class="progress-label">
+                                        <span>${task.progressCurrent} / ${task.progressTotal}</span>
+                                        <span class="progress-percent">${percentage}%</span>
+                                    </div>
+                                    <div class="progress-bar-container">
+                                        <div class="progress-bar-fill" style="width: ${percentage}%"></div>
+                                    </div>
+                                </div>
+                            `;
+                        }
+                        
+                        item.innerHTML = `
+                            <input type="checkbox" class="task-checkbox" ${task.status === 'completed' ? 'checked' : ''} onclick="window.toggleTask(${task.id})">
+                            <div style="flex: 1;">
+                                <div style="font-weight: 500;">${task.title}</div>
+                                ${task.dueDate ? `<div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 4px;">Due: ${new Date(task.dueDate).toLocaleString()}</div>` : ''}
+                                ${progressHTML}
+                                <div class="card-actions" style="border-top: none; padding-top: 8px; margin-top: 8px;">
+                                    <button class="btn btn-secondary" style="flex: 1; padding: 8px;" onclick="event.stopPropagation(); window.editItem(${task.id})">Edit</button>
+                                    <button class="btn btn-danger" style="flex: 1; padding: 8px;" onclick="event.stopPropagation(); window.deleteItem(${task.id})">Delete</button>
+                                </div>
+                            </div>
+                        `;
+                        grid.appendChild(item);
+                    });
+                } else if (window.currentView === 'calendar') {
+                    const events = await window.db.events.orderBy('start').toArray();
+                    if (events.length === 0) {
+                        grid.innerHTML = `
+                            <div class="empty-state">
+                                <div class="empty-state-icon">📅</div>
+                                <div class="empty-state-text">No events yet</div>
+                                <button class="btn" onclick="window.createNew()">Create First Event</button>
+                            </div>
+                        `;
+                        return;
+                    }
+                    events.forEach(event => {
+                        const card = document.createElement('div');
+                        card.className = 'card';
+                        card.style.background = 'var(--accent)';
+                        card.style.color = 'white';
+                        
+                        const plainDesc = event.description ? event.description.replace(/<[^>]*>/g, '') : '';
+                        
+                        card.innerHTML = `
+                            <h3>${event.title}</h3>
+                            <div style="margin-top: 10px; font-size: 0.9rem;">${new Date(event.start).toLocaleDateString()} - ${new Date(event.end).toLocaleDateString()}</div>
+                            ${plainDesc ? `<div style="margin-top: 10px; opacity: 0.9;">${plainDesc}</div>` : ''}
+                            <div class="card-actions" style="border-color: rgba(255,255,255,0.3);">
+                                <button class="btn" style="flex: 1; background: rgba(255,255,255,0.2);" onclick="event.stopPropagation(); window.editItem(${event.id})">Edit</button>
+                                <button class="btn btn-danger" style="flex: 1;" onclick="event.stopPropagation(); window.deleteItem(${event.id})">Delete</button>
+                            </div>
+                        `;
+                        grid.appendChild(card);
+                    });
+                } else if (window.currentView === 'bookmarks') {
+                    const bookmarks = await window.db.bookmarks.toArray();
+                    if (bookmarks.length === 0) {
+                        grid.innerHTML = `
+                            <div class="empty-state">
+                                <div class="empty-state-icon">🔖</div>
+                                <div class="empty-state-text">No bookmarks yet</div>
+                                <button class="btn" onclick="window.createNew()">Create First Bookmark</button>
+                            </div>
+                        `;
+                        return;
+                    }
+                    bookmarks.forEach(bookmark => {
+                        const card = document.createElement('div');
+                        card.className = 'card';
+                        card.innerHTML = `
+                            <h3>${bookmark.title}</h3>
+                            <a href="${bookmark.url}" target="_blank" onclick="event.stopPropagation()" style="color: var(--accent); word-break: break-all; display: block; margin-top: 8px;">${bookmark.url}</a>
+                            <div class="card-actions">
+                                <button class="btn btn-secondary" style="flex: 1;" onclick="event.stopPropagation(); window.editItem(${bookmark.id})">Edit</button>
+                                <button class="btn btn-danger" style="flex: 1;" onclick="event.stopPropagation(); window.deleteItem(${bookmark.id})">Delete</button>
+                            </div>
+                        `;
+                        grid.appendChild(card);
+                    });
+                }
+            } catch (error) {
+                console.error('Error rendering view:', error);
+            }
+        };
+
+        window.createNew = function() {
+            window.currentItemId = null;
+            document.getElementById('itemModal').classList.add('active');
+            document.getElementById('itemForm').reset();
+            document.getElementById('itemTitle').innerHTML = '';
+            document.getElementById('itemContent').innerHTML = '';
+            document.getElementById('itemDescription').innerHTML = '';
+            
+            document.getElementById('contentGroup').style.display = window.currentView === 'notes' ? 'block' : 'none';
+            document.getElementById('progressGroup').style.display = window.currentView === 'notes' || window.currentView === 'tasks' ? 'block' : 'none';
+            document.getElementById('descriptionGroup').style.display = window.currentView === 'calendar' ? 'block' : 'none';
+            document.getElementById('urlGroup').style.display = window.currentView === 'bookmarks' ? 'block' : 'none';
+            document.getElementById('dueDateGroup').style.display = window.currentView === 'tasks' ? 'block' : 'none';
+            document.getElementById('priorityGroup').style.display = window.currentView === 'tasks' ? 'block' : 'none';
+            document.getElementById('startDateGroup').style.display = window.currentView === 'calendar' ? 'block' : 'none';
+            document.getElementById('endDateGroup').style.display = window.currentView === 'calendar' ? 'block' : 'none';
+            
+            const titles = { notes: 'New Note', tasks: 'New Task', calendar: 'New Event', bookmarks: 'New Bookmark' };
+            document.getElementById('modalTitle').textContent = titles[window.currentView];
+        };
+
+        window.editItem = async function(id) {
+            if (!id || isNaN(id)) return;
+            window.currentItemId = id;
+            let item;
+            
+            if (window.currentView === 'notes') item = await window.db.notes.get(id);
+            else if (window.currentView === 'tasks') item = await window.db.tasks.get(id);
+            else if (window.currentView === 'calendar') item = await window.db.events.get(id);
+            else if (window.currentView === 'bookmarks') item = await window.db.bookmarks.get(id);
+            
+            if (!item) return;
+            
+            document.getElementById('itemModal').classList.add('active');
+            document.getElementById('itemTitle').innerHTML = item.title;
+            
+            document.getElementById('contentGroup').style.display = 'none';
+            document.getElementById('progressGroup').style.display = 'none';
+            document.getElementById('descriptionGroup').style.display = 'none';
+            document.getElementById('urlGroup').style.display = 'none';
+            document.getElementById('dueDateGroup').style.display = 'none';
+            document.getElementById('priorityGroup').style.display = 'none';
+            document.getElementById('startDateGroup').style.display = 'none';
+            document.getElementById('endDateGroup').style.display = 'none';
+            
+            if (window.currentView === 'notes') {
+                document.getElementById('itemContent').innerHTML = item.content || '';
+                document.getElementById('itemProgressCurrent').value = item.progressCurrent || '';
+                document.getElementById('itemProgressTotal').value = item.progressTotal || '';
+                document.getElementById('contentGroup').style.display = 'block';
+                document.getElementById('progressGroup').style.display = 'block';
+            }
+            if (window.currentView === 'tasks') {
+                document.getElementById('itemDueDate').value = item.dueDate || '';
+                document.getElementById('itemPriority').value = item.priority || 'medium';
+                document.getElementById('itemProgressCurrent').value = item.progressCurrent || '';
+                document.getElementById('itemProgressTotal').value = item.progressTotal || '';
+                document.getElementById('dueDateGroup').style.display = 'block';
+                document.getElementById('priorityGroup').style.display = 'block';
+                document.getElementById('progressGroup').style.display = 'block';
+            }
+            if (window.currentView === 'calendar') {
+                document.getElementById('itemDescription').innerHTML = item.description || '';
+                document.getElementById('itemStartDate').value = item.start || '';
+                document.getElementById('itemEndDate').value = item.end || '';
+                document.getElementById('descriptionGroup').style.display = 'block';
+                document.getElementById('startDateGroup').style.display = 'block';
+                document.getElementById('endDateGroup').style.display = 'block';
+            }
+            if (window.currentView === 'bookmarks') {
+                document.getElementById('itemUrl').value = item.url || '';
+                document.getElementById('urlGroup').style.display = 'block';
+            }
+            
+            const titles = { notes: 'Edit Note', tasks: 'Edit Task', calendar: 'Edit Event', bookmarks: 'Edit Bookmark' };
+            document.getElementById('modalTitle').textContent = titles[window.currentView];
+        };
+
+        window.saveItem = async function() {
+            const title = document.getElementById('itemTitle').innerText || document.getElementById('itemTitle').textContent;
+            if (!title.trim()) {
+                alert('Please enter a title');
+                return;
+            }
+            
+            const now = new Date().toISOString();
+            let item = { title: document.getElementById('itemTitle').innerHTML, updatedAt: now };
+            
+            if (!window.currentItemId) {
+                item.createdAt = now;
+            }
+            
+            try {
+                if (window.currentView === 'notes') {
+                    item.content = document.getElementById('itemContent').innerHTML;
+                    const progressCurrent = document.getElementById('itemProgressCurrent').value;
+                    const progressTotal = document.getElementById('itemProgressTotal').value;
+                    if (progressCurrent && progressTotal) {
+                        item.progressCurrent = parseFloat(progressCurrent);
+                        item.progressTotal = parseFloat(progressTotal);
+                    }
+                    if (window.currentItemId) {
+                        await window.db.notes.update(window.currentItemId, item);
+                    } else {
+                        await window.db.notes.add(item);
+                    }
+                } else if (window.currentView === 'tasks') {
+                    item.dueDate = document.getElementById('itemDueDate').value;
+                    item.priority = document.getElementById('itemPriority').value;
+                    item.status = 'pending';
+                    const progressCurrent = document.getElementById('itemProgressCurrent').value;
+                    const progressTotal = document.getElementById('itemProgressTotal').value;
+                    if (progressCurrent && progressTotal) {
+                        item.progressCurrent = parseFloat(progressCurrent);
+                        item.progressTotal = parseFloat(progressTotal);
+                    }
+                    if (window.currentItemId) {
+                        await window.db.tasks.update(window.currentItemId, item);
+                    } else {
+                        await window.db.tasks.add(item);
+                    }
+                } else if (window.currentView === 'calendar') {
+                    item.description = document.getElementById('itemDescription').innerHTML;
+                    item.start = document.getElementById('itemStartDate').value;
+                    item.end = document.getElementById('itemEndDate').value;
+                    if (window.currentItemId) {
+                        await window.db.events.update(window.currentItemId, item);
+                    } else {
+                        await window.db.events.add(item);
+                    }
+                } else if (window.currentView === 'bookmarks') {
+                    item.url = document.getElementById('itemUrl').value;
+                    if (window.currentItemId) {
+                        await window.db.bookmarks.update(window.currentItemId, item);
+                    } else {
+                        await window.db.bookmarks.add(item);
+                    }
+                }
+                
+                window.closeModal();
+                await window.renderView();
+            } catch (error) {
+                console.error('Error saving item:', error);
+                alert('Error saving item: ' + error.message);
+            }
+        };
+
+        window.closeModal = function() {
+            document.getElementById('itemModal').classList.remove('active');
+        };
+
+        window.toggleTask = async function(id) {
+            const task = await window.db.tasks.get(id);
+            await window.db.tasks.update(id, { status: task.status === 'completed' ? 'pending' : 'completed' });
+            window.renderView();
+        };
+
+        window.deleteItem = async function(id) {
+            if (!confirm("Delete this item permanently?")) return;
+            try {
+                if (window.currentView === 'notes') {
+                    await window.db.notes.delete(id);
+                }
+                else if (window.currentView === 'tasks') {
+                    await window.db.tasks.delete(id);
+                }
+                else if (window.currentView === 'calendar') {
+                    await window.db.events.delete(id);
+                }
+                else if (window.currentView === 'bookmarks') {
+                    await window.db.bookmarks.delete(id);
+                }
+                await window.renderView();
+            } catch (err) {
+                console.error('Error deleting:', err);
+                alert('Error deleting item: ' + err.message);
+            }
+        };
+
+        window.exportData = async function() {
+            const data = {
+                notes: await window.db.notes.toArray(),
+                tasks: await window.db.tasks.toArray(),
+                events: await window.db.events.toArray(),
+                bookmarks: await window.db.bookmarks.toArray()
+            };
+            
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `organizer-backup-${Date.now()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            window.toggleSidebar();
+        };
+
+        window.importData = function() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'application/json';
+            input.onchange = async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                const text = await file.text();
+                const data = JSON.parse(text);
+                
+                if (confirm('Import this data? It will be added to existing items.')) {
+                    if (data.notes) await window.db.notes.bulkAdd(data.notes);
+                    if (data.tasks) await window.db.tasks.bulkAdd(data.tasks);
+                    if (data.events) await window.db.events.bulkAdd(data.events);
+                    if (data.bookmarks) await window.db.bookmarks.bulkAdd(data.bookmarks);
+                    window.renderView();
+                    alert('Import successful!');
+                }
+            };
+            input.click();
+            window.toggleSidebar();
+        };
+
+        document.getElementById('searchBar').addEventListener('input', async (e) => {
+            const query = e.target.value.toLowerCase();
+            if (!query) {
+                window.renderView();
+                return;
+            }
+            
+            const grid = document.getElementById('contentGrid');
+            grid.innerHTML = '';
+            
+            if (window.currentView === 'notes') {
+                const notes = await window.db.notes.toArray();
+                const filtered = notes.filter(n => 
+                    n.title.toLowerCase().includes(query) || 
+                    (n.content && n.content.toLowerCase().includes(query))
+                );
+                filtered.forEach(note => {
+                    const card = document.createElement('div');
+                    card.className = 'card';
+                    const plainContent = note.content ? note.content.replace(/<[^>]*>/g, '') : '';
+                    card.innerHTML = `
+                        <h3>${note.title}</h3>
+                        <div class="card-content">${plainContent}</div>
+                        <div class="card-actions">
+                            <button class="btn btn-secondary" style="flex: 1;" onclick="event.stopPropagation(); window.editItem(${note.id})">Edit</button>
+                            <button class="btn btn-danger" style="flex: 1;" onclick="event.stopPropagation(); window.deleteItem(${note.id})">Delete</button>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                });
+            }
+        });
+
+        window.toggleStrikethroughTitle = function() {
+            const selection = window.getSelection();
+            if (!selection.rangeCount || selection.isCollapsed) {
+                alert('Please select some text first');
+                return;
+            }
+
+            const range = selection.getRangeAt(0);
+            const selectedText = range.toString();
+            
+            const span = document.createElement('span');
+            span.style.textDecoration = 'line-through';
+            span.textContent = selectedText;
+            range.deleteContents();
+            range.insertNode(span);
+            selection.removeAllRanges();
+        };
+
+        window.toggleStrikethrough = function() {
+            const selection = window.getSelection();
+            if (!selection.rangeCount || selection.isCollapsed) {
+                alert('Please select some text first');
+                return;
+            }
+
+            const range = selection.getRangeAt(0);
+            const selectedText = range.toString();
+            
+            const span = document.createElement('span');
+            span.style.textDecoration = 'line-through';
+            span.textContent = selectedText;
+            range.deleteContents();
+            range.insertNode(span);
+            selection.removeAllRanges();
+        };
+
+        window.toggleStrikethroughDescription = function() {
+            const selection = window.getSelection();
+            if (!selection.rangeCount || selection.isCollapsed) {
+                alert('Please select some text first');
+                return;
+            }
+
+            const range = selection.getRangeAt(0);
+            const selectedText = range.toString();
+            
+            const span = document.createElement('span');
+            span.style.textDecoration = 'line-through';
+            span.textContent = selectedText;
+            range.deleteContents();
+            range.insertNode(span);
+            selection.removeAllRanges();
+        };
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            await initDB();
+            await window.renderView();
+        });
+    </script>
+</body>
+</html>
